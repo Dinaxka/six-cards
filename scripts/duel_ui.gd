@@ -718,7 +718,8 @@ func _on_hand_card(card_node) -> void:
 		var sid := String(state.surgery[0])
 		var suit := int(state.trump) if int(state.trump) >= 0 else 0
 		if Duel.use_surgery(state, sid, int(card.id), suit):
-			_log("改造完成：%s → %s" % [sid, String(card.rank)])
+			var sname := String(Surgery.by_id(sid).get("name", sid))
+			_log("改造完成：%s → %s" % [sname, _rank_text(int(card.rank))])
 			_play_sfx("play")
 			targeting = false
 			_refresh()
