@@ -12,6 +12,7 @@ const EffectPanel := preload("res://scripts/duel_effect_panel.gd")
 const Fx := preload("res://scripts/duel_effects.gd")
 const IconW := preload("res://scripts/duel_icon.gd")
 const Surgery := preload("res://scripts/duel_surgery.gd")
+const PixelButton := preload("res://scripts/pixel_button_skin.gd")
 
 const W := 1920.0
 const H := 1080.0
@@ -85,12 +86,12 @@ var trump_lbl: Label
 var eff_lbl: Label
 var log_panel: Panel
 
-static var chosen_seed := 1234
+static var chosen_seed := 0     # 0 = 进入/重开时自动随机；>0 = 玩家指定的种子
 
 func _ready() -> void:
 	size = Vector2(W, H)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	seed_value = chosen_seed
+	seed_value = chosen_seed if chosen_seed > 0 else _roll_seed()
 	_load_audio()
 	_build()
 	_start_run()
@@ -146,10 +147,15 @@ func _build() -> void:
 	var back := _button("返 回", Vector2(24, 16), 150, null)
 	back.size = Vector2(150, 58)
 	back.visible = true
-	back.pressed.connect(func(): back_requested.emit())
+	back.pressed.connect(_on_back_to_menu)
 	var settings := _button("设 置", Vector2(1744, 16), 150, null)
 	settings.size = Vector2(150, 58)
 	settings.visible = true
+	# 右上角「设置」左侧的「返回主菜单」
+	var back_menu := _button("返回主菜单", Vector2(1584, 16), 150, null)
+	back_menu.size = Vector2(150, 58)
+	back_menu.visible = true
+	back_menu.pressed.connect(_on_back_to_menu)
 
 	# 左侧栏：万能花色 / 本局效果（沿用旧版三段式布局）
 	var trump_panel := Panel.new()
@@ -200,6 +206,11 @@ func _build() -> void:
 	seed_edit.tooltip_text = "输入种子后回车，用同种子重开"
 	seed_edit.text_submitted.connect(_on_seed_submitted)
 	add_child(seed_edit)
+	var random_btn := _button("随 机", Vector2(1380, 22), 86, null)
+	random_btn.size = Vector2(86, 36)
+	random_btn.visible = true
+	random_btn.add_theme_font_size_override("font_size", 20)
+	random_btn.pressed.connect(_on_random_seed)
 
 	foe_host = Control.new()
 	foe_host.position = Vector2(560, 182)
@@ -409,20 +420,35 @@ func _button(text: String, pos: Vector2, w: float, parent: Node = null) -> Butto
 	b.size = Vector2(w, 54)
 	b.add_theme_font_size_override("font_size", 24)
 	b.add_theme_color_override("font_color", C_TEXT)
-	var sb := _flat(C_PANEL, C_PANEL_EDGE, 3)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	var sbh: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
-	sbh.bg_color = Color("#242040")
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sbh)
-	b.add_theme_stylebox_override("pressed", sbh)
+	b.add_theme_color_override("font_hover_color", C_TEXT)
+	b.add_theme_color_override("font_pressed_color", C_TEXT)
+	# 像素风皮肤（与主菜单同一套）
+	var bg: Color = C_PANEL
+	b.add_theme_stylebox_override("normal", PixelButton.make_skin(bg))
+	b.add_theme_stylebox_override("hover", PixelButton.make_skin(bg, true))
+	b.add_theme_stylebox_override("pressed", PixelButton.make_skin(bg, false, true))
+	b.add_theme_stylebox_override("disabled", PixelButton.make_skin(Color("#262238"), false, true))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.visible = false
 	if parent != null:
 		parent.add_child(b)
 	else:
 		add_child(b)
+	b.button_down.connect(_btn_fx_down.bind(b))
+	b.button_up.connect(_btn_fx_up.bind(b))
+	b.pressed.connect(_play_sfx.bind("tick"))
 	return b
+
+func _btn_fx_down(button: Button) -> void:
+	button.pivot_offset = button.size * 0.5
+	var tw := button.create_tween()
+	tw.tween_property(button, "scale", Vector2(0.94, 0.94), 0.05) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _btn_fx_up(button: Button) -> void:
+	var tw := button.create_tween()
+	tw.tween_property(button, "scale", Vector2.ONE, 0.09) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 # ------------------------------------------------------------------ 流程
 
@@ -787,6 +813,26 @@ func _save_record(games: int) -> void:
 	cfg.set_value("duel", "best_games", games)
 	cfg.save(RECORD_PATH)
 
+func _roll_seed() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(100000, 999999)
+
+func _on_random_seed() -> void:
+	chosen_seed = 0
+	seed_value = _roll_seed()
+	_restart_run()
+
+func _on_again() -> void:
+	# 「再来一把」= 新的一局随机种子（想复现就输入原来的种子回车）
+	chosen_seed = 0
+	seed_value = _roll_seed()
+	_restart_run()
+
+func _on_back_to_menu() -> void:
+	chosen_seed = 0
+	back_requested.emit()
+
 func _on_seed_submitted(t: String) -> void:
 	var v := int(t)
 	if v <= 0:
@@ -799,6 +845,8 @@ func _on_seed_submitted(t: String) -> void:
 ## 原地重开：不重载场景（从主菜单进来时当前场景是 main.tscn，reload 会直接掉回菜单）
 func _restart_run() -> void:
 	state = Duel.create(seed_value)
+	if seed_edit != null:
+		seed_edit.text = str(seed_value)
 	logs = []
 	log_text.text = ""
 	sel.clear()
@@ -1264,4 +1312,4 @@ func _show_result() -> void:
 	p.add_child(rec)
 	var again := _button("再 来 一 把", Vector2(210, 380), 300, p)
 	again.visible = true
-	again.pressed.connect(_restart_run)
+	again.pressed.connect(_on_again)

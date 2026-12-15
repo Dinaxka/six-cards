@@ -4,6 +4,7 @@ extends Control
 const CardScene: PackedScene = preload("res://scenes/card.tscn")
 const GameCore := preload("res://scripts/game_core.gd")
 const Ai := preload("res://scripts/ai.gd")
+const PixelButton := preload("res://scripts/pixel_button_skin.gd")
 
 const HUMAN := 0
 const SEAT_SHORT := ["你", "左家", "队友", "右家"]
@@ -147,6 +148,7 @@ func _ready() -> void:
 	level_button.pressed.connect(_open_settings)
 	resized.connect(queue_redraw)
 
+	menu_vs_ai.text = "传统玩法"
 	menu_vs_ai.pressed.connect(_on_choose_difficulty)
 	menu_vs_online.text = "新的玩法"
 	menu_vs_online.pressed.connect(_on_solo_pressed)
@@ -1096,6 +1098,18 @@ func _style_ui() -> void:
 	_style_button(level_button, Color("#2f2a4a"), Color("#e8e4ff"))
 	level_button.add_theme_font_size_override("font_size", 22)
 
+	# 对局界面右上角「返回主菜单」（在「重开一局」左侧）
+	var back_menu_button := Button.new()
+	back_menu_button.name = "BackToMenuButton"
+	back_menu_button.text = "返回主菜单"
+	back_menu_button.position = Vector2(1500, 20)
+	back_menu_button.size = Vector2(172, 42)
+	back_menu_button.z_index = 5
+	$UI.add_child(back_menu_button)
+	_style_button(back_menu_button, Color("#2f2a4a"), Color("#e8e4ff"))
+	back_menu_button.add_theme_font_size_override("font_size", 22)
+	back_menu_button.pressed.connect(_show_menu)
+
 	# ---- 难度选择 ----
 	for label in [diff_title, diff_sub]:
 		label.add_theme_font_override("font", ui_font)
@@ -1121,7 +1135,7 @@ func _style_ui() -> void:
 	menu_hint.add_theme_color_override("font_color", Color("#ff9f8a"))
 
 	_style_button(menu_vs_ai, Color("#f2c14e"), Color("#1b1826"))
-	_style_button(menu_vs_online, Color("#6b4a86"), Color("#f0e6ff"))
+	_style_button(menu_vs_online, Color("#f2c14e"), Color("#1b1826"))
 	_style_button(menu_settings, Color("#2f2a4a"), Color("#e8e4ff"))
 	_style_button(menu_tutorial, Color("#24405c"), Color("#cfe6ff"))
 	for button in [menu_vs_ai, menu_vs_online, menu_settings, menu_tutorial]:
@@ -1160,33 +1174,37 @@ func _panel_style() -> StyleBoxFlat:
 func _style_button(button: Button, bg: Color, fg: Color) -> void:
 	button.add_theme_font_override("font", ui_font)
 	button.add_theme_font_size_override("font_size", 28)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = bg
-	normal.border_color = bg.darkened(0.5)
-	normal.set_border_width_all(3)
-	normal.set_corner_radius_all(0)
-	normal.shadow_color = Color(0, 0, 0, 0.55)
-	normal.shadow_size = 4
-	normal.shadow_offset = Vector2(4, 4)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = bg.lightened(0.14)
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = bg.darkened(0.18)
-	pressed.shadow_size = 0
-	pressed.shadow_offset = Vector2(0, 0)
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color("#262238")
-	disabled.border_color = Color("#3b3560")
-	disabled.shadow_size = 0
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("disabled", disabled)
+	# 像素风皮肤：阶梯圆角 + 深色描边 + 棋盘底 + 右下硬阴影
+	button.add_theme_stylebox_override("normal", PixelButton.make_skin(bg))
+	button.add_theme_stylebox_override("hover", PixelButton.make_skin(bg, true))
+	button.add_theme_stylebox_override("pressed", PixelButton.make_skin(bg, false, true))
+	button.add_theme_stylebox_override("disabled", PixelButton.make_skin(Color("#262238"), false, true))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.add_theme_color_override("font_color", fg)
 	button.add_theme_color_override("font_hover_color", fg)
 	button.add_theme_color_override("font_pressed_color", fg)
 	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.3))
+	_wire_click_fx(button)
+
+## 点击效果：按下缩一下、松开弹回，并响一声 tick
+func _wire_click_fx(button: Button) -> void:
+	if button.has_meta("click_fx"):
+		return
+	button.set_meta("click_fx", true)
+	button.button_down.connect(_btn_fx_down.bind(button))
+	button.button_up.connect(_btn_fx_up.bind(button))
+	button.pressed.connect(_play_sfx.bind("tick"))
+
+func _btn_fx_down(button: Button) -> void:
+	button.pivot_offset = button.size * 0.5
+	var tw := button.create_tween()
+	tw.tween_property(button, "scale", Vector2(0.94, 0.94), 0.05) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _btn_fx_up(button: Button) -> void:
+	var tw := button.create_tween()
+	tw.tween_property(button, "scale", Vector2.ONE, 0.09) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## 像素风桌面：深色底 + 棋盘格 + 出牌区方框
 # ------------------------------------------------------------------ 新手教程

@@ -82,8 +82,12 @@ static func create(seed_value: int = 0) -> State:
 		s.seed_value = seed_value
 		s.rng.seed = seed_value
 	else:
-		s.rng.randomize()
-		s.seed_value = s.rng.randi()
+		# 随机种子：先随机出一个种子值，再把它当种子播种，
+		# 这样界面上显示的 seed_value 可以复现同一局
+		var seed_rng := RandomNumberGenerator.new()
+		seed_rng.randomize()
+		s.seed_value = seed_rng.randi_range(1, 2147483647)
+		s.rng.seed = s.seed_value
 	s.decks = [[], []]
 	s.decks[0] = _standard_deck(0)
 	s.decks[1] = _standard_deck(1)
