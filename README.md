@@ -185,8 +185,8 @@ docs/
 | 玩法构想、取舍、试玩反馈 | 人类用户 |
 | 规则设计与数值调平 | AI（无头回归 300 局 × 多轮参数扫描） |
 | 全部代码（规则内核 / 界面 / 动画 / 工具 / 测试） | AI |
-| 像素美术：牌面、27 个效果图标 | AI（程序化绘制，scripts/duel_icon.gd、scripts/card.gd） |
-| 音效（7 个 WAV） | AI（	ools/gen_sfx.py 合成，CC0） |
+| 像素美术：牌面、27 个效果图标 | AI（程序化绘制，`scripts/duel_icon.gd`、`scripts/card.gd`） |
+| 音效（7 个 WAV） | AI（`tools/gen_sfx.py` 合成，CC0） |
 | 文档 | AI |
 
 没有使用任何外部美术素材或第三方游戏资源；图标与牌面都是运行时用代码画出来的像素画。
