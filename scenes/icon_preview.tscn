@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c34m8me68cngi"]
+
+[ext_resource type="Script" uid="uid://c3sb25tbhh7wc" path="res://scripts/icon_preview.gd" id="1_4424y"]
+
+[node name="IconPreview" type="Control" unique_id=1418358397]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_4424y")

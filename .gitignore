@@ -1,0 +1,15 @@
+# Godot 4 cache / imported data (regenerated on first open)
+.godot/
+
+# Godot 3 style cache (not used here, just in case)
+.import/
+
+# Exported builds
+build/
+export_presets.cfg
+
+# Misc
+*.tmp
+*.transient
+.DS_Store
+Thumbs.db

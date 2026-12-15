@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://cajk8bmb6xoeb"]
+
+[ext_resource type="Script" uid="uid://2wj82mourxfo" path="res://scripts/duel_ui.gd" id="1_n33kh"]
+
+[node name="Duel" type="Control" unique_id=92278047]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_n33kh")

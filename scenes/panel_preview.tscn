@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c4j27xqvg1uxf"]
+
+[ext_resource type="Script" uid="uid://cnwjg2650sc3h" path="res://scripts/panel_preview.gd" id="1_dm2k4"]
+
+[node name="PanelPreview" type="Control" unique_id=219392753]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_dm2k4")

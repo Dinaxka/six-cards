@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bg8ukpm0ovsd2"]
+
+[ext_resource type="Script" uid="uid://uoshev0oly8p" path="res://scripts/scale_preview.gd" id="1_mgcps"]
+
+[node name="ScalePreview" type="Control" unique_id=837514602]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_mgcps")
