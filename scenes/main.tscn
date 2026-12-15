@@ -382,7 +382,7 @@ offset_left = 780.0
 offset_top = 500.0
 offset_right = 1140.0
 offset_bottom = 572.0
-text = "人机对战"
+text = "传统玩法"
 
 [node name="MenuVsOnline" type="Button" parent="UI/MenuRoot" unique_id=705404354]
 layout_mode = 0
