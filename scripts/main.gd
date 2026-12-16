@@ -1129,6 +1129,10 @@ func _style_ui() -> void:
 		label.add_theme_font_override("font", ui_font)
 	menu_title_label.add_theme_font_size_override("font_size", 88)
 	menu_title_label.add_theme_color_override("font_color", Color("#f2c14e"))
+	# 像素风硬投影
+	menu_title_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	menu_title_label.add_theme_constant_override("shadow_offset_x", 4)
+	menu_title_label.add_theme_constant_override("shadow_offset_y", 4)
 	menu_sub_label.add_theme_font_size_override("font_size", 28)
 	menu_sub_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	menu_hint.add_theme_font_size_override("font_size", 26)
@@ -1184,6 +1188,10 @@ func _style_button(button: Button, bg: Color, fg: Color) -> void:
 	button.add_theme_color_override("font_hover_color", fg)
 	button.add_theme_color_override("font_pressed_color", fg)
 	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.3))
+	# 像素风文字阴影（1 像素硬投影）
+	button.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	button.add_theme_constant_override("shadow_offset_x", 2)
+	button.add_theme_constant_override("shadow_offset_y", 2)
 	_wire_click_fx(button)
 
 ## 点击效果：按下缩一下、松开弹回，并响一声 tick

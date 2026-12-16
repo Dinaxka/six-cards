@@ -143,6 +143,9 @@ func _build() -> void:
 	top_title.position = Vector2(560, 10)
 	top_title.size = Vector2(800, 60)
 	top_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	top_title.add_theme_constant_override("shadow_offset_x", 3)
+	top_title.add_theme_constant_override("shadow_offset_y", 3)
 	add_child(top_title)
 	var back := _button("返 回", Vector2(24, 16), 150, null)
 	back.size = Vector2(150, 58)
@@ -422,6 +425,9 @@ func _button(text: String, pos: Vector2, w: float, parent: Node = null) -> Butto
 	b.add_theme_color_override("font_color", C_TEXT)
 	b.add_theme_color_override("font_hover_color", C_TEXT)
 	b.add_theme_color_override("font_pressed_color", C_TEXT)
+	b.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	b.add_theme_constant_override("shadow_offset_x", 2)
+	b.add_theme_constant_override("shadow_offset_y", 2)
 	# 像素风皮肤（与主菜单同一套）
 	var bg: Color = C_PANEL
 	b.add_theme_stylebox_override("normal", PixelButton.make_skin(bg))
