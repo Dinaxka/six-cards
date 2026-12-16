@@ -58,6 +58,7 @@ var discard_pile: Dictionary = {}
 var deck_panel: Panel
 var deck_label: Label
 var seed_edit: LineEdit
+var seed_btn: Button
 var last_hand := 0
 var last_games := 0
 var result_dim: ColorRect
@@ -213,14 +214,15 @@ func _build() -> void:
 	seed_edit.text = str(seed_value)
 	seed_edit.add_theme_font_size_override("font_size", 20)
 	seed_edit.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	seed_edit.tooltip_text = "输入种子后回车，用同种子重开"
+	seed_edit.tooltip_text = "输入种子后点「确认」或回车，按该种子从选牌重开"
 	seed_edit.text_submitted.connect(_on_seed_submitted)
 	add_child(seed_edit)
-	var random_btn := _button("随 机", Vector2(1380, 22), 86, null)
-	random_btn.size = Vector2(86, 36)
-	random_btn.visible = true
-	random_btn.add_theme_font_size_override("font_size", 20)
-	random_btn.pressed.connect(_on_random_seed)
+	seed_btn = _button("随 机", Vector2(1380, 22), 86, null)
+	seed_btn.size = Vector2(86, 36)
+	seed_btn.visible = true
+	seed_btn.add_theme_font_size_override("font_size", 20)
+	seed_btn.pressed.connect(_on_seed_btn)
+	seed_edit.text_changed.connect(_on_seed_text_changed)
 
 	foe_host = Control.new()
 	foe_host.position = Vector2(560, 182)
@@ -888,19 +890,41 @@ func _on_back_to_menu() -> void:
 	back_requested.emit()
 
 func _on_seed_submitted(t: String) -> void:
-	var v := int(t)
-	if v <= 0:
+	var s := t.strip_edges()
+	var v := int(s)
+	if not s.is_valid_int() or v <= 0:
 		seed_edit.text = str(seed_value)
+		_update_seed_btn()
 		return
 	chosen_seed = v
 	seed_value = v
 	_restart_run()
+
+## 输入框内容变化：和当前对局种子不同 → 按钮变「确认」；相同 → 回到「随机」
+func _on_seed_text_changed(_t: String) -> void:
+	_update_seed_btn()
+
+func _update_seed_btn() -> void:
+	if seed_btn == null or seed_edit == null:
+		return
+	var s := seed_edit.text.strip_edges()
+	var typed: bool = s.is_valid_int() and int(s) > 0 and int(s) != seed_value
+	seed_btn.text = "确 认" if typed else "随 机"
+
+func _on_seed_btn() -> void:
+	var s := seed_edit.text.strip_edges()
+	if s.is_valid_int() and int(s) > 0 and int(s) != seed_value:
+		# 玩家自己填了种子：按这个种子重开（回到选牌阶段）
+		_on_seed_submitted(s)
+	else:
+		_on_random_seed()
 
 ## 原地重开：不重载场景（从主菜单进来时当前场景是 main.tscn，reload 会直接掉回菜单）
 func _restart_run() -> void:
 	state = Duel.create(seed_value)
 	if seed_edit != null:
 		seed_edit.text = str(seed_value)
+	_update_seed_btn()
 	logs = []
 	log_text.text = ""
 	sel.clear()
