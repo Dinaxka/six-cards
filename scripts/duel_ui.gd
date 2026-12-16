@@ -24,6 +24,7 @@ const HAND_CARD := Vector2(112, 156)
 const DEBUG_AUTO := false
 const TABLE_CARD := Vector2(96, 134)
 const OFFER_CARD := Vector2(116, 162)
+const DRAFT_COLS := 5
 const BACK_CARD := Vector2(38, 53)
 
 const C_BG := Color("#0f0d1a")
@@ -75,6 +76,7 @@ var foe_host: Control
 var draft_layer: Control
 var draft_host: Control
 var draft_count: Label
+var draft_ok: Button
 var log_text: RichTextLabel
 var status: Label
 var b_play: Button
@@ -299,6 +301,7 @@ func _build() -> void:
 	draft_layer.position = Vector2.ZERO
 	draft_layer.size = Vector2(W, H)
 	draft_layer.visible = false
+	draft_layer.z_index = 900
 	add_child(draft_layer)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.8)
@@ -325,21 +328,21 @@ func _build() -> void:
 	draft_event.visible = false
 	draft_layer.add_child(draft_event)
 	draft_host = Control.new()
-	draft_host.position = Vector2(270, 260)
-	draft_host.size = Vector2(1450, 400)
+	draft_host.position = Vector2(270, 200)
+	draft_host.size = Vector2(1450, 540)
 	draft_layer.add_child(draft_host)
 	draft_count = _label("", 26, C_GOLD)
-	draft_count.position = Vector2(0, 700)
+	draft_count.position = Vector2(0, 750)
 	draft_count.size = Vector2(W, 40)
 	draft_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	draft_layer.add_child(draft_count)
-	var ok := _button("开 始", Vector2(860, 780), 240, draft_layer)
-	ok.position = Vector2(860, 780)
-	ok.visible = true
-	ok.pressed.connect(_on_draft_ok)
+	draft_ok = _button("开 始", Vector2(840, 806), 240, draft_layer)
+	draft_ok.visible = true
+	draft_ok.pressed.connect(_on_draft_ok)
 
 	panel = EffectPanel.new()
 	panel.size = Vector2(W, H)
+	panel.z_index = 900
 	add_child(panel)
 	panel.picked.connect(_on_effect_picked)
 
@@ -348,6 +351,7 @@ func _build() -> void:
 	settle_layer.position = Vector2.ZERO
 	settle_layer.size = Vector2(W, H)
 	settle_layer.visible = false
+	settle_layer.z_index = 1000
 	add_child(settle_layer)
 	var sdim := ColorRect.new()
 	sdim.color = Color(0, 0, 0, 0.62)
@@ -422,19 +426,11 @@ func _button(text: String, pos: Vector2, w: float, parent: Node = null) -> Butto
 	b.position = pos
 	b.size = Vector2(w, 54)
 	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color", C_TEXT)
-	b.add_theme_color_override("font_hover_color", C_TEXT)
-	b.add_theme_color_override("font_pressed_color", C_TEXT)
 	b.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	b.add_theme_constant_override("shadow_offset_x", 2)
 	b.add_theme_constant_override("shadow_offset_y", 2)
 	# 像素风皮肤（与主菜单同一套）
-	var bg: Color = C_PANEL
-	b.add_theme_stylebox_override("normal", PixelButton.make_skin(bg))
-	b.add_theme_stylebox_override("hover", PixelButton.make_skin(bg, true))
-	b.add_theme_stylebox_override("pressed", PixelButton.make_skin(bg, false, true))
-	b.add_theme_stylebox_override("disabled", PixelButton.make_skin(Color("#262238"), false, true))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_apply_button_style(b, C_PANEL, C_TEXT)
 	b.visible = false
 	if parent != null:
 		parent.add_child(b)
@@ -444,6 +440,17 @@ func _button(text: String, pos: Vector2, w: float, parent: Node = null) -> Butto
 	b.button_up.connect(_btn_fx_up.bind(b))
 	b.pressed.connect(_play_sfx.bind("tick"))
 	return b
+
+## 统一换按钮的像素风皮肤 + 文字颜色（开局「开始」按钮会在灰 / 黄之间切换）
+func _apply_button_style(b: Button, bg: Color, fg: Color) -> void:
+	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_hover_color", fg)
+	b.add_theme_color_override("font_pressed_color", fg)
+	b.add_theme_stylebox_override("normal", PixelButton.make_skin(bg))
+	b.add_theme_stylebox_override("hover", PixelButton.make_skin(bg, true))
+	b.add_theme_stylebox_override("pressed", PixelButton.make_skin(bg, false, true))
+	b.add_theme_stylebox_override("disabled", PixelButton.make_skin(Color("#262238"), false, true))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func _btn_fx_down(button: Button) -> void:
 	button.pivot_offset = button.size * 0.5
@@ -630,9 +637,17 @@ func _show_draft() -> void:
 	draft_sel.clear()
 	var cards: Array = state.drafts[0]
 	var n: int = cards.size()
+	# 15 张排成 3 行 × 5 张
+	var gap_x := 30.0
+	var gap_y := 22.0
+	var row_w: float = float(DRAFT_COLS) * OFFER_CARD.x + float(DRAFT_COLS - 1) * gap_x
+	var start_x: float = maxf(0.0, (draft_host.size.x - row_w) * 0.5)
 	for i in n:
 		var node = _mk_card(cards[i], OFFER_CARD)
-		var target := Vector2((i % 8) * 180, int(i / 8) * 210)
+		var col: int = i % DRAFT_COLS
+		var row: int = floori(float(i) / float(DRAFT_COLS))
+		var target := Vector2(start_x + float(col) * (OFFER_CARD.x + gap_x),
+			float(row) * (OFFER_CARD.y + gap_y))
 		node.position = Vector2(660, -40)
 		node.modulate.a = 0.0
 		node.pressed.connect(_on_draft_card)
@@ -661,6 +676,13 @@ func _refresh_draft_visual() -> void:
 
 func _update_draft_count() -> void:
 	draft_count.text = "已选 %d / 6" % draft_sel.size()
+	if draft_ok == null:
+		return
+	# 选满 6 张：开始按钮从灰变黄（可用）
+	if draft_sel.size() >= 6:
+		_apply_button_style(draft_ok, C_GOLD, Color("#1b1826"))
+	else:
+		_apply_button_style(draft_ok, Color("#3a3550"), Color(1, 1, 1, 0.5))
 
 func _on_draft_ok() -> void:
 	if draft_sel.size() != 6:
@@ -785,7 +807,7 @@ func _render_table() -> void:
 		for j in cards.size():
 			var node = _mk_card(cards[j], TABLE_CARD)
 			node.position = layout[gi][j]
-			node.z_index = 10 + gi * 100 + j
+			node.z_index = 10 + gi * 8 + j
 			table_host.add_child(node)
 
 func _render_foe() -> void:
@@ -930,7 +952,8 @@ func _render_piles() -> void:
 			_play_sfx("tick")
 		last_games = state.games
 	var cur: int = state.hands[0].size()
-	if cur > last_hand and last_hand > 0:
+	# 手牌超过 6 张时（多抽 / 收牌）不再播补牌动画
+	if cur > last_hand and last_hand > 0 and cur <= Duel.HAND:
 		_animate_draw(cur - last_hand)
 	last_hand = cur
 
@@ -1209,6 +1232,8 @@ func _on_play() -> void:
 			for j in cards.size():
 				tps.append(table_host.global_position + layout[gi][j] + TABLE_CARD * 0.5)
 		_fly_cards(cards, froms, _table_center(), 0.22, _after_action, tps, false)
+	elif (state.phase == "attack" or state.phase == "supplement") and cards.size() > state.hands[1].size():
+		_log("出牌张数不能超过对手当前手牌数（%d 张）" % state.hands[1].size())
 
 func _on_end_round() -> void:
 	var cards := _table_cards()
@@ -1271,12 +1296,14 @@ func _show_result() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.78)
 	dim.size = Vector2(W, H)
+	dim.z_index = 1000
 	add_child(dim)
 	result_dim = dim
 	var p := Panel.new()
 	p.position = Vector2(600, 300)
 	p.size = Vector2(720, 460)
 	p.add_theme_stylebox_override("panel", _flat(C_PANEL, C_PANEL_EDGE, 3))
+	p.z_index = 1001
 	add_child(p)
 	result_panel = p
 	var l := _label("通 关 ！" if win else "生 命 归 零", 64, C_GOLD if win else C_RED)

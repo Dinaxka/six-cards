@@ -167,6 +167,7 @@ static func _new_game(s: State) -> void:
 		s.attacker = s.rng.randi_range(0, 1)
 
 	s.hands[1] = ai_pick_draft(s)
+	sort_hand(s, 1)
 	s.phase = "draft"
 	s.offers = []
 
@@ -187,6 +188,16 @@ static func ai_pick_draft_side(s: State, side: int) -> Array:
 		return va > vb)
 	return pool.slice(0, HAND)
 
+## 自动整理手牌（同 2v2）：万能花色在最左，其余按花色（黑桃→红桃→方块→梅花）分组，同花色点数从大到小
+static func sort_hand(s: State, side: int) -> void:
+	s.hands[side].sort_custom(func(a, b):
+		var a_key: int = 0 if int(a.suit) == int(s.trump) else 1 + int(a.suit)
+		var b_key: int = 0 if int(b.suit) == int(s.trump) else 1 + int(b.suit)
+		if a_key != b_key:
+			return a_key < b_key
+		return int(a.rank) > int(b.rank)
+	)
+
 static func ai_pick_draft(s: State) -> Array:
 	return ai_pick_draft_side(s, 1)
 
@@ -203,6 +214,7 @@ static func pick_draft(s: State, ids: Array) -> bool:
 			return false
 		picked.append(c)
 	s.hands[0] = picked
+	sort_hand(s, 0)
 	s.offers = _roll_offers2(s)
 	if s.offers.is_empty():
 		_begin_play(s)
@@ -349,6 +361,7 @@ static func use_surgery(s: State, effect_id: String, card_id: int, new_suit: int
 		if not Surgery.apply(effect_id, card, s.decks[0].size(), new_suit):
 			return false
 	s.surgery.remove_at(idx)
+	sort_hand(s, 0)
 	return true
 
 ## 拿到即生效的静态属性
@@ -451,6 +464,9 @@ static func attack(s: State, player: int, cards: Array) -> bool:
 		return false
 	if cards.is_empty() or cards.size() > MAX_PLAY:
 		return false
+	# 给对方出牌：张数不能超过对方当前手牌数
+	if cards.size() > s.hands[1 - player].size():
+		return false
 	if ranks_of(cards) == 0:
 		return false
 	if not _has_cards(s, player, cards):
@@ -491,6 +507,9 @@ static func supplement(s: State, player: int, cards: Array) -> bool:
 	if s.phase != "supplement" or player != s.current:
 		return false
 	if cards.is_empty() or s.atk_cards + cards.size() > MAX_PLAY:
+		return false
+	# 给对方补牌同样不能超过对方当前手牌数
+	if cards.size() > s.hands[1 - player].size():
 		return false
 	var seen := {}
 	for item in s.table:
@@ -546,6 +565,7 @@ static func give_up(s: State, player: int) -> bool:
 		for c in item.cards:
 			s.hands[player].append(c)
 			count += 1
+	sort_hand(s, player)
 	s.table = []
 	s.pending = []
 	s.cover_streak = [0, 0]
@@ -640,6 +660,7 @@ static func _refill(s: State, side: int) -> void:
 	var pile: Array = s.pools[side]
 	while s.hands[side].size() < target and not pile.is_empty():
 		s.hands[side].append(pile.pop_back())
+	sort_hand(s, side)
 
 static func _has_cards(s: State, player: int, cards: Array) -> bool:
 	var hand: Array = s.hands[player]
@@ -759,6 +780,7 @@ static func use_manual(s: State, side: int, id: String, card_id: int = -1) -> bo
 				s.losses += 1
 		_:
 			return false
+	sort_hand(s, side)
 	var d: Dictionary = s.manual_used[side]
 	d[id] = int(d.get(id, 0)) + 1
 	return true
@@ -785,8 +807,12 @@ static func ai_pick_attack(s: State, player: int) -> Array:
 	if groups.is_empty():
 		return []
 	var g: Array = groups[0]
-	if g.size() > MAX_PLAY:
-		g = g.slice(0, MAX_PLAY)
+	# 不能出超过对方当前手牌数（对方要压得住）
+	var cap: int = mini(MAX_PLAY, s.hands[1 - player].size())
+	if cap <= 0:
+		return []
+	if g.size() > cap:
+		g = g.slice(0, cap)
 	return g.duplicate()
 
 static func ai_pick_cover(s: State, player: int, group: Array) -> Array:
@@ -822,6 +848,7 @@ static func _search(s: State, sorted_hand: Array, group: Array, start: int, pick
 
 static func ai_pick_supplement(s: State, player: int) -> Array:
 	var room: int = MAX_PLAY - s.atk_cards
+	room = mini(room, s.hands[1 - player].size())
 	if room <= 0:
 		return []
 	var seen := {}
