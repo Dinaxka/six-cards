@@ -117,6 +117,12 @@ var selected := false:
 		selected = value
 		queue_redraw()
 
+## 选中框颜色（普通选中 / 改造目标选中 用不同颜色）
+var select_color := SELECT_FRAME:
+	set(value):
+		select_color = value
+		queue_redraw()
+
 var card_size := Vector2(120, 168):
 	set(value):
 		card_size = value
@@ -191,7 +197,7 @@ func _draw_face(unit: int) -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), TRUMP_FRAME, false, maxf(2.0, unit))
 	if selected:
 		draw_rect(Rect2(Vector2(-unit, -unit), size + Vector2(unit, unit) * 2.0),
-				SELECT_FRAME, false, maxf(2.0, unit))
+				select_color, false, maxf(2.0, unit))
 
 # ------------------------------------------------------------------ 牌背
 
@@ -217,7 +223,7 @@ func _draw_back(unit: int) -> void:
 
 	if selected:
 		draw_rect(Rect2(Vector2(-unit, -unit), size + Vector2(unit, unit) * 2.0),
-				SELECT_FRAME, false, maxf(2.0, unit))
+				select_color, false, maxf(2.0, unit))
 
 # ------------------------------------------------------------------ 像素字 / 像素花色
 

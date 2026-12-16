@@ -17,7 +17,7 @@ const PixelButton := preload("res://scripts/pixel_button_skin.gd")
 const W := 1920.0
 const H := 1080.0
 const CFG_FX := "res://assets/sfx/"
-const SFX_NAMES := ["shuffle", "deal", "play", "tick", "timeout", "win", "lose"]
+const SFX_NAMES := ["shuffle", "deal", "play", "tick", "ding", "timeout", "win", "lose"]
 const RECORD_PATH := "user://duel_record.cfg"
 const HAND_CARD := Vector2(112, 156)
 ## 调试：自动打谱（验证用，正式版置 false）
@@ -38,6 +38,8 @@ const C_TEXT := Color("#f2f6ff")
 const C_DIM := Color(1, 1, 1, 0.6)
 const C_RED := Color("#ff9f8a")
 const C_CYAN := Color("#7fb6ff")
+## 改造目标手牌的选中框颜色（与普通选中的青色区分开）
+const C_TARGET := Color("#ff7bd5")
 
 var state
 var seed_value := 0
@@ -78,6 +80,8 @@ var draft_host: Control
 var draft_count: Label
 var draft_ok: Button
 var discard_pick_layer: Control = null
+var last_pointer := 0            # 上一次的指针值（变化时做高亮 + 叮）
+var surgery_target_id := -1      # 改造模式里第一下选中的手牌 id
 var log_text: RichTextLabel
 var status: Label
 var b_play: Button
@@ -481,6 +485,8 @@ func _refresh() -> void:
 	_render_status()
 	_render_left()
 	_render_piles()
+	_maybe_pointer_fx()
+	_play_fx_triggers()
 
 	if state.phase == "draft":
 		_show_draft()
@@ -597,6 +603,8 @@ func _ai_play_anim(count: int, gi: int) -> void:
 func _after_action() -> void:
 	sel.clear()
 	manual_target = ""
+	targeting = false
+	surgery_target_id = -1
 	_hide_fx_tip()
 	# 指针触顶 / 手牌打空要立刻结算，不必等到本轮翻篇
 	if state.phase != "over" and state.phase != "draft":
@@ -729,7 +737,10 @@ func _render_hand() -> void:
 	for i in n:
 		var node = _mk_card(hand[i], HAND_CARD)
 		node.position = Vector2(start_x + i * spacing, 0)
-		node.selected = sel.has(int(hand[i].id))
+		if targeting:
+			# 改造模式：选中框用粉色，与普通选牌的青色区分
+			node.select_color = C_TARGET
+		node.selected = sel.has(int(hand[i].id)) or (targeting and surgery_target_id == int(hand[i].id))
 		node.pressed.connect(_on_hand_card)
 		hand_host.add_child(node)
 
@@ -749,12 +760,21 @@ func _on_hand_card(card_node) -> void:
 		return
 	if targeting:
 		var sid := String(state.surgery[0])
+		if surgery_target_id != int(card.id):
+			# 第一下：只选中（粉色高亮），再点一次才真正改造
+			surgery_target_id = int(card.id)
+			_render_hand()
+			var sn0 := ["黑桃", "红桃", "方块", "梅花"]
+			_log("已选中 %s%s（%s）—— 再点一次确认改造" % [sn0[clampi(int(card.suit), 0, 3)],
+				_rank_text(int(card.rank)), String(Surgery.by_id(sid).get("name", sid))])
+			return
 		var suit := int(state.trump) if int(state.trump) >= 0 else 0
 		if Duel.use_surgery(state, sid, int(card.id), suit):
 			var sname := String(Surgery.by_id(sid).get("name", sid))
 			_log("改造完成：%s → %s" % [sname, _rank_text(int(card.rank))])
 			_play_sfx("play")
 			targeting = false
+			surgery_target_id = -1
 			_refresh()
 		else:
 			_log("这张牌不能改造")
@@ -887,6 +907,8 @@ func _restart_run() -> void:
 	draft_sel.clear()
 	targeting = false
 	manual_target = ""
+	surgery_target_id = -1
+	last_pointer = 0
 	result_shown = false
 	last_hand = 0
 	last_games = 0
@@ -1040,6 +1062,7 @@ func _effect_icon_button(id: String) -> Button:
 	ic.size = Vector2(44, 44)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(ic)
+	b.set_meta("fx_id", id)
 	b.mouse_entered.connect(_show_fx_tip.bind(id))
 	b.mouse_exited.connect(_hide_fx_tip)
 	b.gui_input.connect(_on_fx_icon_input.bind(id))
@@ -1117,6 +1140,71 @@ func _use_fx_icon(id: String) -> void:
 			_refresh()
 		else:
 			_log("现在不能使用 献祭")
+
+## 指针变化：响「叮」+ 天平面板闪光
+func _maybe_pointer_fx() -> void:
+	if state == null:
+		return
+	var p: int = int(state.pointer)
+	if p == last_pointer:
+		return
+	last_pointer = p
+	var in_play: bool = state.phase == "attack" or state.phase == "defend" or state.phase == "supplement"
+	if in_play:
+		_play_sfx("ding")
+		_flash_scale()
+
+func _flash_scale() -> void:
+	if scale_w == null:
+		return
+	scale_w.flash = 1.0
+	var tw: Tween = scale_w.create_tween()
+	tw.tween_property(scale_w, "flash", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+## 效果被触发：左侧对应图标高亮 + 抖动
+func _play_fx_triggers() -> void:
+	if state == null:
+		return
+	var list: Array = state.triggers
+	if list.is_empty():
+		return
+	state.triggers = []
+	if eff_host == null:
+		return
+	var seen := {}
+	for item in list:
+		if int(item.get("side", 1)) != 0:
+			continue
+		var id := String(item.get("id", ""))
+		if id == "" or seen.has(id):
+			continue
+		seen[id] = true
+		for b in eff_host.get_children():
+			if b is Button and String(b.get_meta("fx_id", "")) == id:
+				_pulse_fx_button(b)
+
+func _pulse_fx_button(b: Button) -> void:
+	var base_pos: Vector2 = b.position
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(1.45, 1.45), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(b, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var sh := b.create_tween()
+	for i in 4:
+		var dx: float = 5.0 if i % 2 == 0 else -5.0
+		sh.tween_property(b, "position", base_pos + Vector2(dx, 0), 0.03)
+	sh.tween_property(b, "position", base_pos, 0.04)
+	# 黄色闪白（盖在图标上的临时 ColorRect）
+	var glow := ColorRect.new()
+	glow.color = Color(1.0, 0.93, 0.5, 0.0)
+	glow.position = Vector2.ZERO
+	glow.size = b.size
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(glow)
+	var gtw := glow.create_tween()
+	gtw.tween_property(glow, "color:a", 0.65, 0.08)
+	gtw.tween_property(glow, "color:a", 0.0, 0.26)
+	gtw.tween_callback(glow.queue_free)
 
 ## 回收：弹出弃牌堆，选一张加入手牌
 func _open_discard_pick() -> void:
@@ -1330,8 +1418,17 @@ func _on_surgery() -> void:
 		return
 	if state.phase == "draft" or state.phase == "over" or state.phase == "select":
 		return
+	if targeting:
+		targeting = false
+		surgery_target_id = -1
+		_log("已取消改造")
+		_render_hand()
+		return
 	targeting = true
-	_log("选一张手牌进行改造：%s" % String(state.surgery[0]))
+	surgery_target_id = -1
+	var sname := String(Surgery.by_id(String(state.surgery[0])).get("name", state.surgery[0]))
+	_log("选择一张手牌进行改造：%s（再点一次确认）" % sname)
+	_render_hand()
 
 func _on_pass() -> void:
 	# 守方：认输收牌；补牌阶段：不再补牌，结束这次交锋

@@ -20,6 +20,11 @@ const C_SLOT := Color("#12101f")
 @export var life_max := 13
 @export var show_pointer := true
 @export var game_no := 1
+## 指针变化时的闪光（0..1，由 UI 做 tween）
+@export var flash := 0.0:
+	set(value):
+		flash = value
+		queue_redraw()
 
 func set_state(p: int, cap: int, l: int, lmax: int, show: bool, gn: int) -> void:
 	pointer = p
@@ -63,6 +68,10 @@ func _draw() -> void:
 	if show_pointer:
 		_draw_pointer(lx, tw, cy, track_h, pointer, pointer_cap, C_CYAN)
 	_draw_pointer(rx, tw, cy, track_h, life, life_max, C_GOLD)
+	# 指针变化高亮：整条面板盖一层金色闪
+	if flash > 0.0:
+		draw_rect(Rect2(0, 0, w, h), Color(1.0, 0.86, 0.45, minf(flash, 1.0) * 0.45))
+		draw_rect(Rect2(0, 0, w, h), Color(1.0, 0.86, 0.45, minf(flash, 1.0) * 0.9), false, 4.0)
 
 func _draw_track(x: float, top: float, w: float, h: float, cy: float,
 		cap: int, tint: Color, active: bool) -> void:

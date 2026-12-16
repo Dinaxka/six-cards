@@ -68,6 +68,7 @@ class State extends RefCounted:
 	var next_draw_bonus: Array = [0, 0]   # 双生：本局结算为正时为下一局攒的多抽张数
 	var twin_bonus: Array = [0, 0]        # 双生：本局生效的多抽张数
 	var take_side: Array = [0, 0]         # 每局每方压不住的次数（铁壁用）
+	var triggers: Array = []               # 本步被触发的效果 [{id, side}]，UI 用来做图标高亮/抖动
 	# 局间结算（可显示「本局结算」面板）
 	var last_gain := 0
 	var last_reason := ""
@@ -118,7 +119,12 @@ static func _standard_deck(side: int) -> Array:
 	return out
 
 ## 开一个新局：洗牌、发牌、定事件、给三选一
+## 记录「效果被触发」（UI 据此做图标高亮 / 抖动）
+static func _trig(s: State, id: String, side: int) -> void:
+	s.triggers.append({"id": id, "side": side})
+
 static func _new_game(s: State) -> void:
+	s.triggers = []
 	s.discard = []
 	s.table = []
 	s.pending = []
@@ -168,6 +174,9 @@ static func _new_game(s: State) -> void:
 	# 先攻
 	if s.owned[0].has("initiative"):
 		s.attacker = 0
+		_trig(s, "initiative", 0)
+	elif s.owned[1].has("initiative"):
+		s.attacker = 1
 	else:
 		s.attacker = s.rng.randi_range(0, 1)
 
@@ -273,6 +282,7 @@ static func _grant(s: State, side: int, id: String) -> void:
 			s.surgery.append(id)
 		else:
 			_ai_apply_surgery(s, id)
+		_trig(s, id, side)
 		return
 	# 生命轴只对玩家结算，送给 AI 是纯浪费
 	if side == 1 and String(Fx.by_id(id).get("axis", "")) == Fx.AXIS_LIFE:
@@ -284,6 +294,7 @@ static func _grant(s: State, side: int, id: String) -> void:
 	if own.size() > SLOTS:
 		s.owned[side] = own.slice(own.size() - SLOTS, own.size())
 	_apply_static(s, side, id)
+	_trig(s, id, side)
 
 ## 混合抽池：18 个双向被动 + 3 个改造，抽 2
 static func _roll_offers2(s: State) -> Array:
@@ -367,6 +378,7 @@ static func use_surgery(s: State, effect_id: String, card_id: int, new_suit: int
 			return false
 	s.surgery.remove_at(idx)
 	sort_hand(s, 0)
+	_trig(s, effect_id, 0)
 	return true
 
 ## 拿到即生效的静态属性
@@ -531,14 +543,14 @@ static func supplement(s: State, player: int, cards: Array) -> bool:
 	s.table.append({"player": player, "cards": cards.duplicate()})
 	s.atk_cards += cards.size()
 	s.pending = cards.duplicate()
-	if player == 0:
-		var extra := 0
-		for id in s.owned[0]:
-			if id == "chain_react":
-				extra += 1
-		if extra > 0:
-			s.pointer += extra
-			_clamp_pointer(s)
+	var extra := 0
+	for id in s.owned[player]:
+		if id == "chain_react":
+			extra += 1
+	if extra > 0:
+		s.pointer += extra if player == 0 else -extra
+		_clamp_pointer(s)
+		_trig(s, "chain_react", player)
 	s.phase = "defend"
 	s.current = 1 - player
 	return true
@@ -583,16 +595,25 @@ static func give_up(s: State, player: int) -> bool:
 	var winner: Array = s.owned[1 - player]
 	if loser.has("bedrock") and s.round_no < 3:
 		dmg = 0
+		_trig(s, "bedrock", player)
 	var bonus := 0
+	var bonus_src: Array = []
 	for id in winner:
 		if id == "counter":
 			bonus += 1
+			bonus_src.append(id)
 		if id == "awe" and atk_size >= 3:
 			bonus += 1
+			bonus_src.append(id)
 	var delta: int = dmg + bonus
 	# 铁壁：每局首次压不住，只 −1（不计牌数，也不吃其它加成）
-	if loser.has("ironwall") and int(s.take_side[player]) == 0:
+	var wall: bool = loser.has("ironwall") and int(s.take_side[player]) == 0
+	if wall:
 		delta = 1
+		_trig(s, "ironwall", player)
+	else:
+		for bid in bonus_src:
+			_trig(s, String(bid), 1 - player)
 	s.take_side[player] += 1
 	if player == 0:
 		s.pointer -= delta
@@ -617,31 +638,42 @@ static func _on_cover(s: State, side: int, cards: Array) -> void:
 	var p: int = s.pointer if side == 0 else -s.pointer
 	var eff: Array = s.owned[side]
 	var gain := 0
+	# 重装按「当前超重税门槛」算（轻装时是 8）
+	var thr := TAX_SOFT
+	if eff.has("light"):
+		thr = 8
 	for id in eff:
 		match id:
 			"firstblood":
 				if s.cover_count[side] == 1:
 					gain += 2
+					_trig(s, id, side)
 			"thrust":
 				if cards.size() >= 2:
 					gain += 1
+					_trig(s, id, side)
 			"backflow":
 				if p < 0:
 					gain += 1
+					_trig(s, id, side)
 			"pressure":
 				s.bonus_cycle[side] += 1
 				if s.bonus_cycle[side] % 2 == 0 and s.bonus_cycle[side] <= 6:
 					gain += 1
+					_trig(s, id, side)
 			"buildup":
 				if s.cover_streak[side] >= 3 and s.bonus_streak_used[side] == 0:
 					s.bonus_streak_used[side] = 1
 					gain += 2
+					_trig(s, id, side)
 			"heavy":
-				var over: int = s.hands[side].size() - TAX_SOFT
+				var over: int = s.hands[side].size() - thr
 				if over >= 2:
 					gain += over / 2
+					_trig(s, id, side)
 	if eff.has("endgame") and p >= 4 and gain > 0:
 		gain = int(round(float(gain) * 1.5))
+		_trig(s, "endgame", side)
 	var delta := 1 + gain
 	s.pointer += delta if side == 0 else -delta
 	_clamp_pointer(s)
@@ -656,6 +688,8 @@ static func _tax(s: State) -> void:
 			thr = 8
 		var n: int = s.hands[side].size()
 		if n <= thr:
+			if n > TAX_SOFT:
+				_trig(s, "light", side)
 			continue
 		var dmg := 1
 		if n > TAX_HARD:
@@ -672,6 +706,11 @@ static func _refill(s: State, side: int) -> void:
 	while s.hands[side].size() < target and not pile.is_empty():
 		s.hands[side].append(pile.pop_back())
 	sort_hand(s, side)
+	if s.hands[side].size() > HAND:
+		if s.owned[side].has("supply"):
+			_trig(s, "supply", side)
+		if int(s.twin_bonus[side]) > 0:
+			_trig(s, "twin", side)
 
 static func _has_cards(s: State, player: int, cards: Array) -> bool:
 	var hand: Array = s.hands[player]
@@ -711,24 +750,32 @@ static func _settle(s: State) -> void:
 		for id in s.owned[0]:
 			if id == "monument":
 				gain = int(round(float(gain) * 1.25))
+				_trig(s, id, 0)
 			if id == "ember":
 				gain += 1
+				_trig(s, id, 0)
 			if id == "twin":
 				s.next_draw_bonus[0] += 1
+				_trig(s, id, 0)
 		if s.owned[1].has("reprieve"):
 			gain = int(round(float(gain) * 0.5))
+			_trig(s, "reprieve", 1)
 	# 结算为负（对手得利）：玩家的缓刑生效，对手的丰碑/余烬/双生按镜像生效
 	elif gain < 0:
 		for id in s.owned[0]:
 			if id == "reprieve":
 				gain = int(round(float(gain) * 0.5))
+				_trig(s, id, 0)
 		for id in s.owned[1]:
 			if id == "monument":
 				gain = -int(round(float(-gain) * 1.25))
+				_trig(s, id, 1)
 			if id == "ember":
 				gain -= 1
+				_trig(s, id, 1)
 			if id == "twin":
 				s.next_draw_bonus[1] += 1
+				_trig(s, id, 1)
 
 	s.last_gain = gain
 	s.life = clampi(s.life + gain, -s.life_max, s.life_max)
@@ -817,6 +864,7 @@ static func use_manual(s: State, side: int, id: String, card_id: int = -1) -> bo
 	sort_hand(s, side)
 	var d: Dictionary = s.manual_used[side]
 	d[id] = int(d.get(id, 0)) + 1
+	_trig(s, id, side)
 	return true
 
 ## 无头 / AI 自动用「王牌」：把点数最大的非万能牌改成万能

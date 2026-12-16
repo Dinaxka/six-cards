@@ -134,12 +134,22 @@ def make_lose():
     return out
 
 
+def make_ding():
+    """指针变化：清脆的「叮」（高音铃声，快速衰减）"""
+    count = int(SR * 0.32)
+    t = np.arange(count) / SR
+    tone = np.sin(2.0 * np.pi * 1320.0 * t) + 0.5 * np.sin(2.0 * np.pi * 2640.0 * t) + 0.25 * np.sin(2.0 * np.pi * 3960.0 * t)
+    env = np.minimum(t / 0.003, 1.0) * np.exp(-t / 0.085)
+    return tone * env
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     write_wav("deal.wav", make_deal(), gain=0.55)
     write_wav("play.wav", make_play(), gain=0.62)
     write_wav("shuffle.wav", make_shuffle(), gain=0.5)
     write_wav("tick.wav", make_tick(), gain=0.35)
+    write_wav("ding.wav", make_ding(), gain=0.40)
     write_wav("timeout.wav", make_timeout(), gain=0.55)
     write_wav("win.wav", make_win(), gain=0.5)
     write_wav("lose.wav", make_lose(), gain=0.5)
