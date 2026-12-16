@@ -197,4 +197,4 @@ docs/
 
 本项目采用 **MIT License**，详见 [LICENSE](LICENSE)。
 
-（ddons/godot_ai 为其自身的 MIT 许可，见该目录下的 LICENSE。）
+（`addons/godot_ai` 为其自身的 MIT 许可，见该目录下的 `LICENSE`。）
