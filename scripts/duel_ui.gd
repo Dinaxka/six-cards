@@ -77,6 +77,7 @@ var draft_layer: Control
 var draft_host: Control
 var draft_count: Label
 var draft_ok: Button
+var discard_pick_layer: Control = null
 var log_text: RichTextLabel
 var status: Label
 var b_play: Button
@@ -529,6 +530,10 @@ func _ai_act() -> void:
 		_log("对手使用 王牌")
 		_after_action()
 		return
+	if Duel.ai_use_recycle(state, 1):
+		_log("对手使用 回收")
+		_after_action()
+		return
 	var moved := 0
 	match state.phase:
 		"attack":
@@ -897,6 +902,7 @@ func _restart_run() -> void:
 		result_panel = null
 	if deck_panel != null:
 		deck_panel.visible = false
+	_close_discard_pick()
 	_play_sfx("shuffle")
 	_refresh()
 
@@ -1098,6 +1104,12 @@ func _use_fx_icon(id: String) -> void:
 		manual_target = "ace"
 		_log("选择一张手牌使用 王牌")
 		return
+	if id == "recycle":
+		if not Duel.can_use_manual(state, 0, "recycle"):
+			_log("现在不能使用 回收")
+			return
+		_open_discard_pick()
+		return
 	if id == "sacrifice":
 		if Duel.use_manual(state, 0, "sacrifice"):
 			_log("使用 献祭：生命 -2，本局指针上限 +2")
@@ -1105,6 +1117,74 @@ func _use_fx_icon(id: String) -> void:
 			_refresh()
 		else:
 			_log("现在不能使用 献祭")
+
+## 回收：弹出弃牌堆，选一张加入手牌
+func _open_discard_pick() -> void:
+	_close_discard_pick()
+	if state == null or state.discard.is_empty():
+		_log("弃牌堆是空的")
+		return
+	var layer := Control.new()
+	layer.z_index = 850
+	layer.size = Vector2(W, H)
+	add_child(layer)
+	discard_pick_layer = layer
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.size = Vector2(W, H)
+	layer.add_child(dim)
+	var p := Panel.new()
+	p.position = Vector2(380, 170)
+	p.size = Vector2(1160, 740)
+	p.add_theme_stylebox_override("panel", _flat(C_PANEL, C_PANEL_EDGE, 3))
+	layer.add_child(p)
+	var t := _label("回收：选择一张弃牌加入手牌", 30, C_GOLD)
+	t.position = Vector2(0, 16)
+	t.size = Vector2(1160, 44)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(t)
+	var cards: Array = state.discard.duplicate()
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(26, 66)
+	sc.size = Vector2(1108, 566)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+	var host := Control.new()
+	var cols := 7
+	var step_x := 150.0
+	var step_y := 168.0
+	var rows: int = int(ceil(float(cards.size()) / float(cols)))
+	host.custom_minimum_size = Vector2(1080, float(maxi(rows, 1)) * step_y)
+	host.size = host.custom_minimum_size
+	sc.add_child(host)
+	for i in cards.size():
+		var node = _mk_card(cards[i], Vector2(96, 134))
+		node.position = Vector2(float(i % cols) * step_x + 12.0, float(int(i / cols)) * step_y + 6.0)
+		node.pressed.connect(_on_discard_pick_card)
+		host.add_child(node)
+	var cancel := _button("取 消", Vector2(480, 648), 200, p)
+	cancel.size = Vector2(200, 54)
+	cancel.visible = true
+	cancel.pressed.connect(_close_discard_pick)
+
+func _on_discard_pick_card(node) -> void:
+	if state == null or not Duel.can_use_manual(state, 0, "recycle"):
+		_close_discard_pick()
+		return
+	var card: Dictionary = node.card_data
+	if Duel.use_manual(state, 0, "recycle", int(card.id)):
+		var sn := ["黑桃", "红桃", "方块", "梅花"]
+		_log("回收：%s%s 加入手牌" % [sn[clampi(int(card.suit), 0, 3)], _rank_text(int(card.rank))])
+		_play_sfx("play")
+		_close_discard_pick()
+		_refresh()
+	else:
+		_log("这张牌不能回收")
+
+func _close_discard_pick() -> void:
+	if discard_pick_layer != null:
+		discard_pick_layer.queue_free()
+		discard_pick_layer = null
 
 func _render_status() -> void:
 	var who := "你" if state.current == 0 else "对手"

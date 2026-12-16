@@ -65,7 +65,9 @@ class State extends RefCounted:
 	var bonus_cycle: Array = [0, 0]        # 压制累计
 	var bonus_streak_used: Array = [0, 0]
 	var round_no := 0
-	var next_draw_bonus := 0
+	var next_draw_bonus: Array = [0, 0]   # 双生：本局结算为正时为下一局攒的多抽张数
+	var twin_bonus: Array = [0, 0]        # 双生：本局生效的多抽张数
+	var take_side: Array = [0, 0]         # 每局每方压不住的次数（铁壁用）
 	# 局间结算（可显示「本局结算」面板）
 	var last_gain := 0
 	var last_reason := ""
@@ -131,6 +133,7 @@ static func _new_game(s: State) -> void:
 	s.cover_count = [0, 0]
 	s.cover_streak = [0, 0]
 	s.take_count = 0
+	s.take_side = [0, 0]
 	s.bonus_cycle = [0, 0]
 	s.bonus_streak_used = [0, 0]
 	s.atk_cards = 0
@@ -158,7 +161,9 @@ static func _new_game(s: State) -> void:
 		s.drafts[side] = shuffled.slice(0, DRAFT_SIZE)
 		var rest: Array = shuffled.slice(DRAFT_SIZE, shuffled.size())
 		s.pools[side] = rest.slice(0, POOL_SIZE)
-	s.next_draw_bonus = 0
+	# 双生：上一局结算攒下的「下一局多抽」在本局生效，再清空待结算
+	s.twin_bonus = s.next_draw_bonus.duplicate()
+	s.next_draw_bonus = [0, 0]
 
 	# 先攻
 	if s.owned[0].has("initiative"):
@@ -454,6 +459,8 @@ static func _draw_bonus(s: State, side: int) -> int:
 	for id in s.owned[side]:
 		if id == "supply":
 			n += 1
+	# 双生：本局多抽（来自上一局结算为正）
+	n += int(s.twin_bonus[side])
 	return n
 
 # ------------------------------------------------------------------ 玩家动作
@@ -583,6 +590,10 @@ static func give_up(s: State, player: int) -> bool:
 		if id == "awe" and atk_size >= 3:
 			bonus += 1
 	var delta: int = dmg + bonus
+	# 铁壁：每局首次压不住，只 −1（不计牌数，也不吃其它加成）
+	if loser.has("ironwall") and int(s.take_side[player]) == 0:
+		delta = 1
+	s.take_side[player] += 1
 	if player == 0:
 		s.pointer -= delta
 	else:
@@ -615,7 +626,7 @@ static func _on_cover(s: State, side: int, cards: Array) -> void:
 				if cards.size() >= 2:
 					gain += 1
 			"backflow":
-				if p <= 0:
+				if p < 0:
 					gain += 1
 			"pressure":
 				s.bonus_cycle[side] += 1
@@ -695,6 +706,7 @@ static func _check_end(s: State) -> void:
 ## 局末：指针结入生命
 static func _settle(s: State) -> void:
 	var gain := s.pointer
+	# 结算为正（玩家得利）：玩家的丰碑/余烬/双生生效，对手的缓刑把损失减半
 	if gain > 0:
 		for id in s.owned[0]:
 			if id == "monument":
@@ -702,11 +714,21 @@ static func _settle(s: State) -> void:
 			if id == "ember":
 				gain += 1
 			if id == "twin":
-				s.next_draw_bonus += 1
+				s.next_draw_bonus[0] += 1
+		if s.owned[1].has("reprieve"):
+			gain = int(round(float(gain) * 0.5))
+	# 结算为负（对手得利）：玩家的缓刑生效，对手的丰碑/余烬/双生按镜像生效
 	elif gain < 0:
 		for id in s.owned[0]:
 			if id == "reprieve":
 				gain = int(round(float(gain) * 0.5))
+		for id in s.owned[1]:
+			if id == "monument":
+				gain = -int(round(float(-gain) * 1.25))
+			if id == "ember":
+				gain -= 1
+			if id == "twin":
+				s.next_draw_bonus[1] += 1
 
 	s.last_gain = gain
 	s.life = clampi(s.life + gain, -s.life_max, s.life_max)
@@ -758,6 +780,8 @@ static func can_use_manual(s: State, side: int, id: String) -> bool:
 		return false
 	if id == "sacrifice":
 		return true
+	if id == "recycle":
+		return not s.discard.is_empty()
 	return false
 
 ## 使用手动效果。ace 需要 card_id（手牌 id）；sacrifice 不需要。
@@ -778,6 +802,16 @@ static func use_manual(s: State, side: int, id: String, card_id: int = -1) -> bo
 			if s.life <= -s.life_max:
 				s.phase = "over"
 				s.losses += 1
+		"recycle":
+			var pick: Dictionary = {}
+			for c in s.discard:
+				if int(c.id) == card_id:
+					pick = c
+					break
+			if pick.is_empty():
+				return false
+			s.discard.erase(pick)
+			s.hands[side].append(pick)
 		_:
 			return false
 	sort_hand(s, side)
@@ -799,6 +833,20 @@ static func ai_use_ace(s: State, side: int) -> bool:
 	if best.is_empty():
 		return false
 	return use_manual(s, side, "ace", int(best.id))
+
+## 无头 / AI 自动用「回收」：拿弃牌堆里点数最高的一张
+static func ai_use_recycle(s: State, side: int) -> bool:
+	if manual_uses_left(s, side, "recycle") <= 0:
+		return false
+	if not can_use_manual(s, side, "recycle"):
+		return false
+	var best: Dictionary = {}
+	for c in s.discard:
+		if best.is_empty() or int(c.rank) > int(best.rank):
+			best = c
+	if best.is_empty():
+		return false
+	return use_manual(s, side, "recycle", int(best.id))
 
 # ------------------------------------------------------------------ 无头自动对局（双方同一策略）
 
@@ -872,6 +920,7 @@ static func auto_step(s: State) -> bool:
 		return true
 	if s.phase == "attack" or s.phase == "defend" or s.phase == "supplement":
 		ai_use_ace(s, s.current)
+		ai_use_recycle(s, s.current)
 	match s.phase:
 		"draft":
 			var ids: Array = []

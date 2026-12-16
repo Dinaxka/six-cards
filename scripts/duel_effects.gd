@@ -10,7 +10,7 @@ extends RefCounted
 ##  cover_cycle / cover_cards / pointer_cap / enemy_take / cover_when_behind / first_cover
 ##  cover_streak / take_first_cap / take_grace_rounds / supplement_bonus / enemy_take_big
 ##  high_pointer_mult / end_mult / life_cap / neg_damp / end_bonus_pos / end_draw / manual
-##  tax_threshold / overweight_cover / draw_bonus / recycle / first_attacker
+##  tax_threshold / overweight_cover / draw_bonus / first_attacker
 
 const AXIS_POINTER := "pointer"
 const AXIS_LIFE := "life"
@@ -19,7 +19,7 @@ const AXIS_CARDS := "cards"
 const RARITY_WEIGHT := {"common": 10, "rare": 6, "epic": 3}
 
 const EFFECTS := [
-	# ---------------------------------------------------------------- 指针轴
+	# ---------------------------------------------------------------- 指针轴（15）
 	{"id": "pressure", "name": "压制", "axis": AXIS_POINTER, "rarity": "common",
 		"hook": "cover_cycle", "arg": 2, "val": 1, "limit": 3, "stack": 2, "exclude": "",
 		"desc": "每压住 2 次，指针 +1（每局最多 +3）"},
@@ -32,13 +32,13 @@ const EFFECTS := [
 	{"id": "counter", "name": "反制", "axis": AXIS_POINTER, "rarity": "common",
 		"hook": "enemy_take", "val": 1, "stack": 2, "exclude": "",
 		"desc": "对手压不住时，指针额外 +1"},
-	{"id": "backflow", "name": "逆流", "axis": AXIS_POINTER, "rarity": "common",
+	{"id": "backflow", "name": "逆流", "axis": AXIS_POINTER, "rarity": "rare",
 		"hook": "cover_when_behind", "val": 1, "stack": 2, "exclude": "",
-		"desc": "指针 ≤0 时，压住额外 +1"},
+		"desc": "指针为负时，压住额外 +1"},
 	{"id": "firstblood", "name": "首功", "axis": AXIS_POINTER, "rarity": "common",
 		"hook": "first_cover", "val": 2, "stack": 1, "exclude": "",
 		"desc": "每局第一次压住，指针 +2"},
-	{"id": "buildup", "name": "蓄势", "axis": AXIS_POINTER, "rarity": "rare",
+	{"id": "buildup", "name": "蓄势", "axis": AXIS_POINTER, "rarity": "common",
 		"hook": "cover_streak", "arg": 3, "val": 2, "limit": 1, "stack": 1, "exclude": "",
 		"desc": "连续压住 3 次，指针 +2（每局一次）"},
 	{"id": "ironwall", "name": "铁壁", "axis": AXIS_POINTER, "rarity": "common",
@@ -52,45 +52,45 @@ const EFFECTS := [
 		"desc": "补牌链每多出 1 张，指针 +1"},
 	{"id": "awe", "name": "威压", "axis": AXIS_POINTER, "rarity": "common",
 		"hook": "enemy_take_big", "arg": 3, "val": 1, "stack": 2, "exclude": "",
-		"desc": "你出牌 ≥3 张时，对手压不住的伤害 +1"},
+		"desc": "你出牌大于等于 3 张时，对手压不住的伤害 +1"},
 	{"id": "endgame", "name": "终局", "axis": AXIS_POINTER, "rarity": "epic",
 		"hook": "high_pointer_mult", "arg": 4, "val": 1.5, "stack": 1, "exclude": "mult",
-		"desc": "指针 ≥+4 时，所有正收益 ×1.5"},
-	# ---------------------------------------------------------------- 生命轴
+		"desc": "指针大于等于+4 时，所有正收益 ×1.5"},
+	{"id": "reprieve", "name": "缓刑", "axis": AXIS_POINTER, "rarity": "rare",
+		"hook": "neg_damp", "val": 0.5, "stack": 1, "exclude": "take",
+		"desc": "指针为负时，损失减半"},
+	{"id": "ember", "name": "余烬", "axis": AXIS_POINTER, "rarity": "common",
+		"hook": "end_bonus_pos", "val": 1, "stack": 2, "exclude": "",
+		"desc": "结算为正时，每次得分额外 +1"},
+	{"id": "twin", "name": "双生", "axis": AXIS_POINTER, "rarity": "common",
+		"hook": "end_draw", "val": 1, "stack": 2, "exclude": "",
+		"desc": "当局结算为正时，下一局多抽 1 张"},
+	# ---------------------------------------------------------------- 生命轴（3）
 	{"id": "monument", "name": "丰碑", "axis": AXIS_LIFE, "rarity": "rare",
 		"hook": "end_mult", "val": 1.25, "stack": 2, "exclude": "",
 		"desc": "局末生命结算 ×1.25"},
 	{"id": "earth", "name": "厚土", "axis": AXIS_LIFE, "rarity": "common",
 		"hook": "life_cap", "val": 5, "stack": 2, "exclude": "",
 		"desc": "生命上限 +5"},
-	{"id": "reprieve", "name": "缓刑", "axis": AXIS_LIFE, "rarity": "rare",
-		"hook": "neg_damp", "val": 0.5, "stack": 1, "exclude": "take",
-		"desc": "指针为负时，损失减半"},
-	{"id": "ember", "name": "余烬", "axis": AXIS_LIFE, "rarity": "common",
-		"hook": "end_bonus_pos", "val": 1, "stack": 2, "exclude": "",
-		"desc": "结算为正时，额外 +1"},
-	{"id": "twin", "name": "双生", "axis": AXIS_LIFE, "rarity": "common",
-		"hook": "end_draw", "val": 1, "stack": 2, "exclude": "",
-		"desc": "结算为正时，下一局多抽 1 张"},
 	{"id": "sacrifice", "name": "献祭", "axis": AXIS_LIFE, "rarity": "rare",
 		"hook": "manual", "val": 0, "stack": 1, "exclude": "cap",
 		"desc": "主动 −2 生命，换本局指针上限 +2"},
-	# ---------------------------------------------------------------- 牌权轴
+	# ---------------------------------------------------------------- 牌权轴（6）
 	{"id": "light", "name": "轻装", "axis": AXIS_CARDS, "rarity": "common",
 		"hook": "tax_threshold", "val": 8, "stack": 1, "exclude": "tax",
-		"desc": "超重税门槛 6 → 8"},
+		"desc": "超重税门槛从 6 变为 8"},
 	{"id": "heavy", "name": "重装", "axis": AXIS_CARDS, "rarity": "rare",
 		"hook": "overweight_cover", "arg": 2, "val": 1, "stack": 2, "exclude": "",
-		"desc": "手牌每超过 6 张 2 张，压住额外 +1"},
+		"desc": "手牌每超过上限 2 张牌，压住时额外 +1"},
 	{"id": "supply", "name": "补给", "axis": AXIS_CARDS, "rarity": "common",
 		"hook": "draw_bonus", "val": 1, "stack": 2, "exclude": "",
 		"desc": "每局开始多抽 1 张"},
 	{"id": "recycle", "name": "回收", "axis": AXIS_CARDS, "rarity": "common",
-		"hook": "recycle", "val": 3, "stack": 2, "exclude": "",
-		"desc": "局末把弃牌堆 3 张洗回牌池"},
+		"hook": "manual", "val": 1, "stack": 2, "exclude": "",
+		"desc": "选择一张已经被弃掉的牌加入手牌中"},
 	{"id": "ace", "name": "王牌", "axis": AXIS_CARDS, "rarity": "rare",
 		"hook": "manual", "val": 0, "stack": 2, "exclude": "",
-		"desc": "每局可把 1 张手牌变成万能花色"},
+		"desc": "可把 1 张手牌变成万能花色（点击图标使用）"},
 	{"id": "initiative", "name": "先手", "axis": AXIS_CARDS, "rarity": "common",
 		"hook": "first_attacker", "val": 1, "stack": 1, "exclude": "first",
 		"desc": "每局必定先攻"},

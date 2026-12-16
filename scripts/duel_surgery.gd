@@ -16,9 +16,9 @@ const MIN_DECK := 10
 
 const SURGERY := [
 	{"id": "dye", "name": "染色", "weight": 10, "rarity": "common",
-		"desc": "把一张牌的花色改成指定花色"},
+		"desc": "把一张牌改成当局万能花色"},
 	{"id": "edge", "name": "淬炼", "weight": 10, "rarity": "common",
-		"desc": "一张牌点数 +1（单张最多 +3，不超过 A+3）"},
+		"desc": "一张牌点数 +1（单张最多 +3）"},
 	{"id": "prune", "name": "剔除", "weight": 7, "rarity": "rare",
 		"desc": "永久删除一张牌（牌库不得少于 10 张）"},
 ]
