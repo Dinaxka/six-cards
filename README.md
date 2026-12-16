@@ -190,3 +190,11 @@ docs/
 | 文档 | AI |
 
 没有使用任何外部美术素材或第三方游戏资源；图标与牌面都是运行时用代码画出来的像素画。
+
+---
+
+## 许可 / License
+
+本项目采用 **MIT License**，详见 [LICENSE](LICENSE)。
+
+（ddons/godot_ai 为其自身的 MIT 许可，见该目录下的 LICENSE。）
